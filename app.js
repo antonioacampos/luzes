@@ -27,7 +27,7 @@ function card(k,d){
  sw.onclick=function(e){
    e.stopPropagation();
    d.on=!d.on; pend[k]=true; desenhar();
-   post("/api/acao",{dispositivo:k,acao:d.on?"on":"off"}).then(function(){status()});
+   executar(k,d.on?"on":"off",null,"on",d.on);
  };
  top.appendChild(ic); top.appendChild(t); top.appendChild(sw);
  top.onclick=function(){aberto=(aberto===k?null:k);desenhar();};
@@ -39,14 +39,14 @@ function card(k,d){
    var br=document.createElement("input"); br.type="range"; br.min=1; br.max=100;
    br.value=d.brilho||80;
    br.oninput=function(){corpo.querySelector(".ln span:last-child").textContent=br.value+"%"};
-   br.onchange=function(){d.brilho=+br.value;d.on=true;post("/api/acao",{dispositivo:k,acao:"bright",valor:+br.value})};
+   br.onchange=function(){d.brilho=+br.value;d.on=true;executar(k,"bright",+br.value,"brilho",+br.value)};
    corpo.appendChild(br);
 
    corpo.appendChild(linha("Tonalidade",d.temp<30?"quente":(d.temp>70?"frio":"neutro")));
    var t1=document.createElement("input"); t1.type="range"; t1.min=0; t1.max=100;
    t1.value=(d.temp===undefined?50:d.temp); t1.id="t1";
    t1.oninput=function(){corpo.querySelectorAll(".ln span:last-child")[1].textContent=t1.value<30?"quente":(t1.value>70?"frio":"neutro")};
-   t1.onchange=function(){d.temp=+t1.value;d.on=true;post("/api/acao",{dispositivo:k,acao:"temp",valor:+t1.value})};
+   t1.onchange=function(){d.temp=+t1.value;d.on=true;executar(k,"temp",+t1.value,"temp",+t1.value)};
    corpo.appendChild(t1);
 
    corpo.appendChild(linha("Cor",""));
@@ -54,7 +54,7 @@ function card(k,d){
    CORES.forEach(function(hex){
      var b=el("button", d.rgb===hex.toLowerCase()?"sel":"");
      b.style.background=hex;
-     b.onclick=function(){d.rgb=hex.toLowerCase();d.on=true;aberto=k;desenhar();post("/api/acao",{dispositivo:k,acao:"rgb",valor:hex})};
+     b.onclick=function(){d.rgb=hex.toLowerCase();d.on=true;aberto=k;desenhar();executar(k,"rgb",hex,"rgb",hex.toLowerCase())};
      g.appendChild(b);
    });
    corpo.appendChild(g);
@@ -99,7 +99,7 @@ function cardMb(){
  [["home","⌂"],["back","↩"],["ok","OK"],["up","↑"],["down","↓"],["left","←"],["right","→"],
   ["vol_up","vol+"],["vol_down","vol-"],["netflix","Netflix"],["youtube","YouTube"]].forEach(function(x){
    var b=el("button"); b.textContent=x[1];
-   b.onclick=function(){b.style.opacity=".5";post("/api/mibox",{acao:x[0]}).then(function(){b.style.opacity="1"})};
+   b.onclick=function(){b.style.opacity=".5";post("/api/mibox",{acao:x[0]}).then(function(r){b.style.opacity="1";toast("Mi Box: "+(r&&r.ok?"enviado":"falhou"),(r&&r.ok?"ok":"erro"))})};
    g.appendChild(b);
  });
  c.appendChild(g);
@@ -123,6 +123,41 @@ function desenhar(){
    };
    cs.appendChild(b);
  });
+}
+
+
+function toast(msg,tipo){
+  var w=document.getElementById("toasts");
+  if(!w){w=document.createElement("div");w.id="toasts";document.body.appendChild(w);}
+  var t=document.createElement("div"); t.className="toast "+(tipo||"ok");
+  t.innerHTML='<span class="dot"></span>'+msg; w.appendChild(t);
+  setTimeout(function(){t.classList.add("fade");setTimeout(function(){t.remove()},400)},2400);
+}
+function checa(k,campo,esperado,tent){
+  tent=tent||0;
+  fetch("/api/status").then(function(r){return r.json()}).then(function(d){
+    if(!d||!d[k]){if(tent<3)setTimeout(function(){checa(k,campo,esperado,tent+1)},450);return;}
+    estado=d; desenhar();
+    var v=d[k][campo], ok;
+    if(campo==="brilho"||campo==="temp") ok=Math.abs((v||0)-esperado)<=6;
+    else if(campo==="on") ok=(v===esperado);
+    else if(campo==="rgb"){
+      function ch(h){var x=(h||"#000000").replace("#","");return [parseInt(x.slice(0,2),16)||0,parseInt(x.slice(2,4),16)||0,parseInt(x.slice(4,6),16)||0];}
+      var a=ch(v), e=ch(esperado);
+      ok=Math.abs(a[0]-e[0])<=18 && Math.abs(a[1]-e[1])<=18 && Math.abs(a[2]-e[2])<=18;
+    }
+    else ok=(String(v||"").toLowerCase()===String(esperado).toLowerCase());
+    if(ok){pend[k]=false;desenhar();toast(NOMES[k]+": confirmado","ok");}
+    else if(tent<3) setTimeout(function(){checa(k,campo,esperado,tent+1)},450);
+    else {pend[k]=false;desenhar();toast(NOMES[k]+": enviado, o aparelho nao confirmou","erro");}
+  }).catch(function(){ if(tent<3) setTimeout(function(){checa(k,campo,esperado,tent+1)},450); });
+}
+function executar(k,acao,valor,campo,esperado){
+  pend[k]=true; desenhar();
+  post("/api/acao",{dispositivo:k,acao:acao,valor:valor}).then(function(r){
+    if(r&&r.ok===false){pend[k]=false;desenhar();toast((r.erro||"falhou"),"erro");return;}
+    if(campo) checa(k,campo,esperado); else {pend[k]=false;desenhar();}
+  });
 }
 
 function status(){

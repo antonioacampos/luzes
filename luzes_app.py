@@ -346,6 +346,30 @@ class Servidor(ThreadingHTTPServer):
     allow_reuse_address = False
 
 
+
+_CACHE = {"t": 0, "d": {}}
+
+
+def status_rapido():
+    import concurrent.futures
+    import time as _t
+    if _t.time() - _CACHE["t"] < 1.0 and _CACHE["d"]:
+        return _CACHE["d"]
+    d = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+        futuros = {ex.submit(ler, k, c): k for k, c in CONF.items()}
+        for f in concurrent.futures.as_completed(futuros, timeout=8):
+            k = futuros[f]
+            try:
+                d[k] = f.result()
+            except Exception:
+                d[k] = {"on": False, "brilho": 0, "temp": 50, "rgb": None, "modo": "branco", "tipo": CONF[k]["tipo"]}
+    if len(d) == len(CONF):
+        _CACHE["t"] = _t.time()
+        _CACHE["d"] = d
+    return d
+
+
 class Handler(BaseHTTPRequestHandler):
     def _envia(self, codigo, corpo, tipo="application/json"):
         dados = corpo.encode() if isinstance(corpo, str) else corpo
@@ -376,7 +400,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.startswith("/api/status"):
-            self._envia(200, json.dumps({k: ler(k, c) for k, c in CONF.items()}))
+            self._envia(200, json.dumps(status_rapido()))
         elif self.path.startswith("/manifest"):
             self._envia(200, MANIFEST, "application/manifest+json")
         elif self.path.startswith("/icon-180"):
@@ -394,11 +418,12 @@ class Handler(BaseHTTPRequestHandler):
         tam = int(self.headers.get("Content-Length", 0))
         dados = json.loads(self.rfile.read(tam) or b"{}")
         if self.path.startswith("/api/status"):
-            self._envia(200, json.dumps({k: ler(k, c) for k, c in CONF.items()}))
+            self._envia(200, json.dumps(status_rapido()))
             return
         if self.path.startswith("/api/acao"):
             try:
                 aplicar(dados["dispositivo"], dados["acao"], dados.get("valor"))
+                _CACHE["t"] = 0
                 self._envia(200, json.dumps({"ok": True}))
             except Exception as e:
                 self._envia(200, json.dumps({"ok": False, "erro": str(e)[:120]}))
