@@ -1,4 +1,4 @@
-var estado={}, aberto=null, mbAberto=false, mbLigada=true;
+var estado={}, pend={}, aberto=null, mbAberto=false, mbLigada=true, mbPend=false;
 var NOMES={luz_do_espelho:"Luz do espelho",luz_da_mesa:"Luz da mesa",luz_do_teto:"Luz do teto"};
 var CORES=["#ffffff","#ffd9a0","#ff6b6b","#ffb066","#ffe066","#7bd88f","#6bb6ff","#c39bff"];
 var CENAS=[["jantar","Jantar","luz baixa e quente"],["cinema","Cinema","só o teto"],
@@ -6,79 +6,100 @@ var CENAS=[["jantar","Jantar","luz baixa e quente"],["cinema","Cinema","só o te
  ["quente","Tom quente",""],["off","Apagar tudo",""]];
 
 function el(t,c){var e=document.createElement(t); if(c) e.className=c; return e;}
-function post(rota,corpo){return fetch(rota,{method:"POST",headers:{"Content-Type":"application/json"},
- body:JSON.stringify(corpo)}).then(function(r){return r.json()});}
+function post(r,c){return fetch(r,{method:"POST",headers:{"Content-Type":"application/json"},
+ body:JSON.stringify(c)}).then(function(x){return x.json()}).catch(function(){return {erro:1}});}
 
-function linha(txt,id){var d=el("div","ln");var a=el("span");a.textContent=txt;
- var b=el("span");b.id=id;b.textContent="";d.appendChild(a);d.appendChild(b);return d;}
+function txtEstado(k,d){
+  if(pend[k]) return '<span class="spin"></span>aplicando';
+  if(!d.on) return "apagada";
+  return '<span class="dot"></span>'+(d.modo==="cor"?"ligada · cor":"ligada · branco");
+}
 
 function card(k,d){
- var c=el("div","card");
+ var c=el("div","card"+(pend[k]?" pend":""));
  var top=el("div","top");
  var ic=el("div","ic"); ic.textContent="◐";
- var txt=el("div");
+ var t=el("div");
  var nm=el("div","nm"); nm.textContent=NOMES[k]||k;
- var st=el("div","st"); st.textContent=d.on?(d.modo==="cor"?"ligada · cor":"ligada · branco"):"apagada";
- txt.appendChild(nm); txt.appendChild(st);
+ var st=el("div","st"); st.innerHTML=txtEstado(k,d);
+ t.appendChild(nm); t.appendChild(st);
  var sw=el("button","sw"+(d.on?" on":""));
- sw.onclick=function(e){e.stopPropagation();post("/api/acao",{dispositivo:k,acao:d.on?"off":"on"}).then(status);};
- top.appendChild(ic); top.appendChild(txt); top.appendChild(sw);
+ sw.onclick=function(e){
+   e.stopPropagation();
+   d.on=!d.on; pend[k]=true; desenhar();
+   post("/api/acao",{dispositivo:k,acao:d.on?"on":"off"}).then(function(){status()});
+ };
+ top.appendChild(ic); top.appendChild(t); top.appendChild(sw);
  top.onclick=function(){aberto=(aberto===k?null:k);desenhar();};
  c.appendChild(top);
 
- var corpo=el("div","corpo"+(aberto===k?" ab":""));
- if(aberto===k){
-   corpo.appendChild(linha("Brilho","v-br"));
+ if(aberto===k||d.on){
+   var corpo=el("div","corpo ab");
+   corpo.appendChild(linha("Brilho",(d.brilho||80)+"%"));
    var br=document.createElement("input"); br.type="range"; br.min=1; br.max=100;
-   br.value=d.brilho||80; br.id="s-br";
-   br.oninput=function(){document.getElementById("v-br").textContent=br.value+"%"};
-   br.onchange=function(){post("/api/acao",{dispositivo:k,acao:"bright",valor:+br.value}).then(status)};
-   document.getElementById("v-br").textContent=(d.brilho||80)+"%";
+   br.value=d.brilho||80;
+   br.oninput=function(){corpo.querySelector(".ln span:last-child").textContent=br.value+"%"};
+   br.onchange=function(){d.brilho=+br.value;post("/api/acao",{dispositivo:k,acao:"bright",valor:+br.value})};
    corpo.appendChild(br);
 
-   corpo.appendChild(linha("Tonalidade","v-t1"));
+   corpo.appendChild(linha("Tonalidade",d.temp<30?"quente":(d.temp>70?"frio":"neutro")));
    var t1=document.createElement("input"); t1.type="range"; t1.min=0; t1.max=100;
    t1.value=(d.temp===undefined?50:d.temp); t1.id="t1";
-   t1.oninput=function(){document.getElementById("v-t1").textContent=t1.value<30?"quente":(t1.value>70?"frio":"neutro")};
-   t1.onchange=function(){post("/api/acao",{dispositivo:k,acao:"temp",valor:+t1.value}).then(status)};
+   t1.oninput=function(){corpo.querySelectorAll(".ln span:last-child")[1].textContent=t1.value<30?"quente":(t1.value>70?"frio":"neutro")};
+   t1.onchange=function(){d.temp=+t1.value;post("/api/acao",{dispositivo:k,acao:"temp",valor:+t1.value})};
    corpo.appendChild(t1);
-   document.getElementById("v-t1")||0;
 
-   corpo.appendChild(linha("Cor","v-c"));
+   corpo.appendChild(linha("Cor",""));
    var g=el("div","cores");
    CORES.forEach(function(hex){
      var b=el("button"+(d.rgb===hex.toLowerCase()?" sel":""));
      b.style.background=hex;
-     b.onclick=function(){post("/api/acao",{dispositivo:k,acao:"rgb",valor:hex}).then(status)};
+     b.onclick=function(){d.rgb=hex.toLowerCase();desenhar();post("/api/acao",{dispositivo:k,acao:"rgb",valor:hex})};
      g.appendChild(b);
    });
    corpo.appendChild(g);
+   c.appendChild(corpo);
  }
- c.appendChild(corpo);
  return c;
 }
 
+function linha(txt,val){
+ var d=el("div","ln"), a=el("span"), b=el("span");
+ a.textContent=txt; b.textContent=val||"";
+ d.appendChild(a); d.appendChild(b); return d;
+}
+
 function cardMb(){
- var c=el("div","card");
+ var c=el("div","card"+(mbPend?" pend":""));
  var top=el("div","top");
  var ic=el("div","ic"); ic.textContent="▭";
- var txt=el("div");
+ var t=el("div");
  var nm=el("div","nm"); nm.textContent="Mi Box";
- var st=el("div","st"); st.textContent=mbLigada?"ligada":"em espera";
- txt.appendChild(nm); txt.appendChild(st);
+ var st=el("div","st");
+ st.innerHTML=mbPend?'<span class="spin"></span>'+(mbLigada?"desligando":"ligando"):
+   (mbLigada?'<span class="dot"></span>ligada':"em espera");
+ t.appendChild(nm); t.appendChild(st);
  var pw=el("button","pw");
  pw.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v9"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg>';
- pw.onclick=function(e){e.stopPropagation();
-   post("/api/mibox",{acao:mbLigada?"dormir":"acordar"}).then(function(){mbLigada=!mbLigada;desenhar()});};
+ pw.onclick=function(e){
+   e.stopPropagation();
+   var acao=mbLigada?"dormir":"acordar";
+   mbLigada=!mbLigada; mbPend=true; desenhar();
+   post("/api/mibox",{acao:acao}).then(function(r){
+     mbPend=false;
+     if(r&&r.erro){mbLigada=!mbLigada}
+     desenhar();
+   });
+ };
  var ch=el("button","chev"); ch.textContent=mbAberto?"×":"⋯";
  ch.onclick=function(e){e.stopPropagation();mbAberto=!mbAberto;desenhar()};
- top.appendChild(ic); top.appendChild(txt); top.appendChild(pw); top.appendChild(ch);
+ top.appendChild(ic); top.appendChild(t); top.appendChild(pw); top.appendChild(ch);
  c.appendChild(top);
  var g=el("div","mb"+(mbAberto?" ab":""));
  [["home","⌂"],["back","↩"],["ok","OK"],["up","↑"],["down","↓"],["left","←"],["right","→"],
   ["vol_up","vol+"],["vol_down","vol-"],["netflix","Netflix"],["youtube","YouTube"]].forEach(function(x){
    var b=el("button"); b.textContent=x[1];
-   b.onclick=function(){post("/api/mibox",{acao:x[0]})};
+   b.onclick=function(){b.style.opacity=".5";post("/api/mibox",{acao:x[0]}).then(function(){b.style.opacity="1"})};
    g.appendChild(b);
  });
  c.appendChild(g);
@@ -90,24 +111,37 @@ function desenhar(){
  Object.keys(estado).forEach(function(k){alvo.appendChild(card(k,estado[k]))});
  alvo.appendChild(cardMb());
  var cs=document.getElementById("cenas"); cs.innerHTML="";
- CENAS.forEach(function(c){
-   var b=el("button"); b.textContent=c[1];
-   if(c[2]){var s=el("small"); s.textContent=c[2]; b.appendChild(s);}
-   b.onclick=function(){post("/api/cena",{nome:c[0]}).then(status)};
+ CENAS.forEach(function(cn){
+   var b=el("button");
+   var s1=el("span"); s1.textContent=cn[1];
+   b.appendChild(s1);
+   if(cn[2]){var s2=el("small"); s2.textContent=cn[2]; b.appendChild(s2)}
+   b.onclick=function(){
+     b.style.borderColor="#2f6b4a";
+     Object.keys(estado).forEach(function(k){pend[k]=true}); desenhar();
+     post("/api/cena",{nome:cn[0]}).then(status);
+   };
    cs.appendChild(b);
  });
- var v=document.getElementById("v-t1"); if(v&&v.textContent==="") v.textContent="neutro";
 }
 
-function status(){fetch("/api/status").then(function(r){return r.json()}).then(function(d){estado=d;desenhar()})}
+function status(){
+ fetch("/api/status").then(function(r){return r.json()}).then(function(d){
+   if(d&&Object.keys(d).length){estado=d;pend={};desenhar()}
+ }).catch(function(){});
+}
+
 function enviar(){
- var i=document.getElementById("txt"); var t=i.value.trim(); if(!t)return;
- i.value=""; document.getElementById("resp").textContent="pensando...";
- post("/api/chat",{texto:t}).then(function(r){
-   document.getElementById("resp").textContent=(r.cena?"cena: "+r.cena:"")+(r.acoes?JSON.stringify(r.acoes):"")+(r.erro?"erro":"");
+ var i=document.getElementById("txt"), t=i.value.trim(); if(!t) return;
+ i.value="";
+ var r=document.getElementById("resp");
+ r.innerHTML='<span class="spin"></span>pensando';
+ post("/api/chat",{texto:t}).then(function(res){
+   var tag=res.modelo?'<span style="color:#5f6d80">'+(res.modelo==="copilot"?"copilot":(res.modelo==="ollama"?"ollama":"regras"))+'</span> · ':"";
+   r.innerHTML=tag+(res.resposta||"nada");
    status();
  });
 }
 document.getElementById("env").onclick=enviar;
 document.getElementById("txt").addEventListener("keydown",function(e){if(e.key==="Enter")enviar()});
-status(); setInterval(status,12000);
+status(); setInterval(status,15000);

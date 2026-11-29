@@ -203,27 +203,86 @@ def regras(texto):
     return []
 
 
-def pensar(texto):
-    prompt = (
-        "Voce controla as lampadas de um apartamento: luz_do_espelho, luz_da_mesa, luz_do_teto. "
-        "Cenas prontas: jantar (luz baixa e quente), cinema (so o teto, bem baixo), "
-        "leitura (luz forte e branca fria), tudo (todas ligadas), off (todas apagadas). "
-        "Se o pedido combinar com uma cena, responda SOMENTE {\"cena\":\"nome\"}. "
-        "Se nao, responda SOMENTE {\"acoes\":[{\"dispositivo\":\"nome\",\"acao\":\"on|off|bright|temp\",\"valor\":100}]}. "
-        "Nunca ligue todas as luzes sem o pedido dizer isso. Pedido: " + texto
-    )
-    corpo = json.dumps({"model": MODELO, "prompt": prompt, "stream": False,
-                        "options": {"temperature": 0}}).encode()
-    req = urllib.request.Request(OLLAMA, data=corpo, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=90) as r:
-        saida = json.loads(r.read().decode()).get("response", "")
-    m = re.search(r"\{.*\}", saida, re.S)
+PROMPT = (
+    "Voce controla as lampadas de um apartamento: luz_do_espelho, luz_da_mesa, luz_do_teto. "
+    "Acoes validas: on, off, bright (0-100), temp (0=quente,100=frio), rgb (lista [r,g,b]). "
+    "Cenas: jantar, cinema, leitura, tudo, off. "
+    "Responda SOMENTE JSON: {\"cena\":\"nome\"} ou {\"acoes\":[...]}. "
+    "Nunca ligue todas sem o pedido dizer. Pedido: "
+)
+
+GITHUB_MODELS = "https://models.github.ai/inference/chat/completions"
+MODELO_COPILOT = "openai/gpt-4.1-mini"
+TOKEN_GITHUB = pathlib.Path.home() / "AppData/Local/hermes/github-token.txt"
+
+
+def _token():
+    try:
+        return TOKEN_GITHUB.read_text(encoding="utf-8").strip()
+    except Exception:
+        return ""
+
+
+def _extrai(saida):
+    m = re.search(r"\{.*\}", saida or "", re.S)
     if not m:
         return None
-    obj = json.loads(m.group(0))
+    try:
+        obj = json.loads(m.group(0))
+    except Exception:
+        return None
     if "cena" in obj:
         return {"cena": obj["cena"]}
-    return {"acoes": obj.get("acoes", [])}
+    if "acoes" in obj:
+        return {"acoes": obj.get("acoes", [])}
+    return None
+
+
+def pensar_copilot(texto):
+    tok = _token()
+    if not tok:
+        raise RuntimeError("sem token")
+    corpo = json.dumps({
+        "model": MODELO_COPILOT,
+        "messages": [{"role": "system", "content": PROMPT},
+                     {"role": "user", "content": texto}],
+        "temperature": 0, "max_tokens": 200,
+    }).encode()
+    req = urllib.request.Request(GITHUB_MODELS, data=corpo, headers={
+        "Content-Type": "application/json", "Authorization": "Bearer " + tok})
+    with urllib.request.urlopen(req, timeout=25) as r:
+        bruto = r.read().decode("utf-8", "replace")
+    try:
+        dados = json.loads(bruto)
+        texto = dados["choices"][0]["message"]["content"]
+    except Exception:
+        texto = bruto
+    return _extrai(texto)
+
+
+def pensar_ollama(texto):
+    corpo = json.dumps({"model": MODELO, "prompt": PROMPT + texto, "stream": False,
+                        "options": {"temperature": 0}}).encode()
+    req = urllib.request.Request(OLLAMA, data=corpo, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        saida = json.loads(r.read().decode()).get("response", "")
+    return _extrai(saida)
+
+
+def pensar(texto):
+    try:
+        plano = pensar_copilot(texto)
+        if plano:
+            return plano, "copilot"
+    except Exception:
+        pass
+    try:
+        plano = pensar_ollama(texto)
+        if plano:
+            return plano, "ollama"
+    except Exception:
+        pass
+    return None, "regras"
 
 
 def aplicar_cena(nome):
@@ -305,24 +364,21 @@ class Handler(BaseHTTPRequestHandler):
             cena = cena_por_texto(texto)
             if cena:
                 aplicar_cena(cena)
-                self._envia(200, json.dumps({"resposta": "cena " + cena, "acoes": {"cena": cena}}))
+                self._envia(200, json.dumps({"resposta": "cena " + cena, "acoes": {"cena": cena}, "modelo": "regras"}))
                 return
             rapidas = regras(texto)
             if rapidas:
                 feito = [aplicar(a["dispositivo"], a["acao"], a.get("valor")) for a in rapidas]
-                self._envia(200, json.dumps({"resposta": "; ".join(str(x) for x in feito), "acoes": rapidas}))
+                self._envia(200, json.dumps({"resposta": "; ".join(str(x) for x in feito), "acoes": rapidas, "modelo": "regras"}))
                 return
-            try:
-                plano = pensar(texto)
-            except Exception:
-                plano = None
+            plano, modelo = pensar(texto)
             if plano and plano.get("cena"):
                 feito = aplicar_cena(plano["cena"])
-                self._envia(200, json.dumps({"resposta": "cena " + plano["cena"], "acoes": plano}))
+                self._envia(200, json.dumps({"resposta": "cena " + plano["cena"], "acoes": plano, "modelo": modelo}))
                 return
             acoes = (plano or {}).get("acoes") or regras(texto)
             feito = [aplicar(a["dispositivo"], a["acao"], a.get("valor")) for a in acoes if a.get("dispositivo") in CONF]
-            self._envia(200, json.dumps({"resposta": "; ".join(str(x) for x in feito) or "nao entendi", "acoes": acoes}))
+            self._envia(200, json.dumps({"resposta": "; ".join(str(x) for x in feito) or "nao entendi", "acoes": acoes, "modelo": modelo}))
             return
         self._envia(404, json.dumps({"erro": "rota"}))
 
