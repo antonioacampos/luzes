@@ -94,16 +94,21 @@ def ler(nome, cfg):
     modo = "cor" if dps.get("21") == "colour" else "branco"
     rgb = None
     cor = dps.get("24")
-    if isinstance(cor, str) and len(cor) >= 6:
-        rgb = "#" + cor[:6]
+    if isinstance(cor, str) and len(cor) >= 12:
+        import colorsys
+        hh = int(cor[0:4], 16) / 360.0
+        ss = int(cor[4:8], 16) / 1000.0
+        vv = int(cor[8:12], 16) / 1000.0
+        pr, pg, pb = [int(x * 255) for x in colorsys.hsv_to_rgb(hh, ss, vv)]
+        rgb = "#%02x%02x%02x" % (pr, pg, pb)
     return {"on": bool(dps.get("20")), "brilho": int(dps.get("22", 0) / 10),
-            "temp": int(dps.get("23", 0) / 10), "rgb": rgb, "modo": modo, "tipo": "tuya"}
+            "temp": int(100 - dps.get("23", 0) / 10), "rgb": rgb, "modo": modo, "tipo": "tuya"}
 
 
 def hsv_tuya(r, g, b):
     import colorsys
     h, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
-    return "%02x%02x%02x%04x%04x%04x" % (r, g, b, int(h * 360), int(s * 1000), int(v * 1000))
+    return "%04x%04x%04x" % (int(h * 360), int(s * 1000), int(v * 1000))
 
 
 def aplicar(nome, acao, valor=None):
@@ -132,7 +137,12 @@ def aplicar(nome, acao, valor=None):
             kelvin = int(2700 + (float(valor) / 100) * (6500 - 2700))
             yeelight(ip, "set_ct_abx", [kelvin, "smooth", 400])
         elif acao == "rgb":
-            r, g, b = valor
+            if isinstance(valor, str):
+                h = valor.strip().lstrip("#")
+                r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+            else:
+                r, g, b = valor
+            yeelight(ip, "set_power", ["on", "smooth", 100])
             yeelight(ip, "set_rgb", [(r << 16) + (g << 8) + b, "smooth", 400])
         return nome + ": " + acao
     d = tuya(cfg)
@@ -146,9 +156,14 @@ def aplicar(nome, acao, valor=None):
     elif acao == "temp":
         d.set_value(20, True)
         d.set_value(21, "white")
-        d.set_value(23, int(float(valor)) * 10)
+        d.set_value(23, int((100 - float(valor)) * 10))
     elif acao == "rgb":
-        r, g, b = valor
+        if isinstance(valor, str):
+            h = valor.strip().lstrip("#")
+            r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+        else:
+            r, g, b = valor
+        d.set_value(20, True)
         d.set_value(21, "colour")
         d.set_value(24, hsv_tuya(int(r), int(g), int(b)))
     return nome + ": " + acao
@@ -347,8 +362,11 @@ class Handler(BaseHTTPRequestHandler):
             self._envia(200, json.dumps({k: ler(k, c) for k, c in CONF.items()}))
             return
         if self.path.startswith("/api/acao"):
-            aplicar(dados["dispositivo"], dados["acao"], dados.get("valor"))
-            self._envia(200, json.dumps({"ok": True}))
+            try:
+                aplicar(dados["dispositivo"], dados["acao"], dados.get("valor"))
+                self._envia(200, json.dumps({"ok": True}))
+            except Exception as e:
+                self._envia(200, json.dumps({"ok": False, "erro": str(e)[:120]}))
             return
         if self.path.startswith("/api/mibox"):
             ok = mibox(dados.get("acao", ""))
