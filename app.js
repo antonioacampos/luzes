@@ -39,14 +39,14 @@ function card(k,d){
    var br=document.createElement("input"); br.type="range"; br.min=1; br.max=100;
    br.value=d.brilho||80;
    br.oninput=function(){corpo.querySelector(".ln span:last-child").textContent=br.value+"%"};
-   br.onchange=function(){d.brilho=+br.value;post("/api/acao",{dispositivo:k,acao:"bright",valor:+br.value})};
+   br.onchange=function(){d.brilho=+br.value;d.on=true;post("/api/acao",{dispositivo:k,acao:"bright",valor:+br.value})};
    corpo.appendChild(br);
 
    corpo.appendChild(linha("Tonalidade",d.temp<30?"quente":(d.temp>70?"frio":"neutro")));
    var t1=document.createElement("input"); t1.type="range"; t1.min=0; t1.max=100;
    t1.value=(d.temp===undefined?50:d.temp); t1.id="t1";
    t1.oninput=function(){corpo.querySelectorAll(".ln span:last-child")[1].textContent=t1.value<30?"quente":(t1.value>70?"frio":"neutro")};
-   t1.onchange=function(){d.temp=+t1.value;post("/api/acao",{dispositivo:k,acao:"temp",valor:+t1.value})};
+   t1.onchange=function(){d.temp=+t1.value;d.on=true;post("/api/acao",{dispositivo:k,acao:"temp",valor:+t1.value})};
    corpo.appendChild(t1);
 
    corpo.appendChild(linha("Cor",""));
@@ -54,7 +54,7 @@ function card(k,d){
    CORES.forEach(function(hex){
      var b=el("button"+(d.rgb===hex.toLowerCase()?" sel":""));
      b.style.background=hex;
-     b.onclick=function(){d.rgb=hex.toLowerCase();desenhar();post("/api/acao",{dispositivo:k,acao:"rgb",valor:hex})};
+     b.onclick=function(){d.rgb=hex.toLowerCase();d.on=true;aberto=k;desenhar();post("/api/acao",{dispositivo:k,acao:"rgb",valor:hex})};
      g.appendChild(b);
    });
    corpo.appendChild(g);

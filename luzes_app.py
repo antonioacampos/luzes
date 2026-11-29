@@ -102,7 +102,7 @@ def ler(nome, cfg):
         pr, pg, pb = [int(x * 255) for x in colorsys.hsv_to_rgb(hh, ss, vv)]
         rgb = "#%02x%02x%02x" % (pr, pg, pb)
     return {"on": bool(dps.get("20")), "brilho": int(dps.get("22", 0) / 10),
-            "temp": int(100 - dps.get("23", 0) / 10), "rgb": rgb, "modo": modo, "tipo": "tuya"}
+            "temp": int(dps.get("23", 0) / 10), "rgb": rgb, "modo": modo, "tipo": "tuya"}
 
 
 def hsv_tuya(r, g, b):
@@ -156,7 +156,7 @@ def aplicar(nome, acao, valor=None):
     elif acao == "temp":
         d.set_value(20, True)
         d.set_value(21, "white")
-        d.set_value(23, int((100 - float(valor)) * 10))
+        d.set_value(23, int(float(valor)) * 10)
     elif acao == "rgb":
         if isinstance(valor, str):
             h = valor.strip().lstrip("#")
