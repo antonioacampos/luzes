@@ -44,7 +44,7 @@ function card(k,d){
 
    corpo.appendChild(linha("Tonalidade",d.temp<30?"quente":(d.temp>70?"frio":"neutro")));
    var t1=document.createElement("input"); t1.type="range"; t1.min=0; t1.max=100;
-   t1.value=(d.temp===undefined?50:d.temp); t1.id="t1";
+   t1.value=(d.temp===undefined?50:d.temp); t1.id="t-"+k;
    t1.oninput=function(){corpo.querySelectorAll(".ln span:last-child")[1].textContent=t1.value<30?"quente":(t1.value>70?"frio":"neutro")};
    t1.onchange=function(){d.temp=+t1.value;d.on=true;executar(k,"temp",+t1.value,"temp",+t1.value)};
    corpo.appendChild(t1);

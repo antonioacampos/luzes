@@ -121,7 +121,7 @@ def ler(nome, cfg):
             k = 1000000 / max(1, int(float(r[2])))
         except (ValueError, ZeroDivisionError):
             k = 4000
-        temp = int(max(0, min(100, (6500 - k) / (6500 - 2700) * 100)))
+        temp = int(max(0, min(100, (k - 2700) / (6500 - 2700) * 100)))
         rgb = "#%06x" % int(float(r[3])) if modo == "cor" else None
         return {"on": r[0] == "on", "brilho": int(float(r[1])), "temp": temp,
                 "rgb": rgb, "modo": modo, "tipo": "yeelight"}
