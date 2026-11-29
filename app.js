@@ -92,6 +92,7 @@ function cardMibox(){
 function desenhar(){
   var alvo=document.getElementById("cards"); alvo.innerHTML="";
   Object.keys(estado).forEach(function(k){ alvo.appendChild(card(k, estado[k])); });
+  alvo.insertAdjacentHTML("beforeend", cardMibox());
 }
 function cenas(){
   var alvo=document.getElementById("cenas"); alvo.innerHTML="";

@@ -37,5 +37,5 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:30px;heigh
 .rodape a{color:#2b3547;text-decoration:none;font-size:16px;letter-spacing:2px}
 
 .mb{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
-.mb button{min-height:46px;border-radius:12px;border:1px solid #26313f;background:#161b24;color:#dbe6f5;font-size:14px}
+.mb button{min-height:46px;border-radius:12px;border:1px solid #26313f;background:#161b24;color:#dbe6f5;font-size:13px;padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mb button:active{background:#1f2833}
