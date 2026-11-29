@@ -52,7 +52,7 @@ function card(k,d){
    corpo.appendChild(linha("Cor",""));
    var g=el("div","cores");
    CORES.forEach(function(hex){
-     var b=el("button"+(d.rgb===hex.toLowerCase()?" sel":""));
+     var b=el("button", d.rgb===hex.toLowerCase()?"sel":"");
      b.style.background=hex;
      b.onclick=function(){d.rgb=hex.toLowerCase();d.on=true;aberto=k;desenhar();post("/api/acao",{dispositivo:k,acao:"rgb",valor:hex})};
      g.appendChild(b);

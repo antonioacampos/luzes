@@ -5,6 +5,7 @@ import pathlib
 import re
 import socket
 import subprocess
+import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -31,17 +32,51 @@ TECLAS = {"power": 26, "acordar": 224, "dormir": 223, "home": 3, "back": 4,
           "ok": 23, "up": 19, "down": 20, "left": 21, "right": 22,
           "vol_up": 24, "vol_down": 25}
 
+def adb(*args, timeout=12):
+    cmd = [ADB, "-s", MIBOX] + list(args)
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return r.returncode == 0, (r.stdout or "") + (r.stderr or "")
+    except Exception as e:
+        return False, str(e)
+
+
+def conecta():
+    ok, saida = adb_bruto(["devices"])
+    return MIBOX in saida and "offline" not in saida
+
+
+def adb_bruto(args, timeout=12):
+    try:
+        r = subprocess.run([ADB] + list(args), capture_output=True, text=True, timeout=timeout)
+        return True, (r.stdout or "") + (r.stderr or "")
+    except Exception as e:
+        return False, str(e)
+
+
 def mibox(acao):
-    if acao == "netflix":
-        args = ["-s", MIBOX, "shell", "am", "start", "-n", "com.netflix.ninja/.MainActivity"]
-    elif acao == "youtube":
-        args = ["-s", MIBOX, "shell", "am", "start", "-n", "com.google.android.youtube.tv/.MainActivity"]
-    elif acao in TECLAS:
-        args = ["-s", MIBOX, "shell", "input", "keyevent", str(TECLAS[acao])]
-    else:
+    if not conecta():
+        adb_bruto(["connect", MIBOX])
+        for _ in range(3):
+            time.sleep(1)
+            if conecta():
+                break
+    if acao == "acordar":
+        adb("shell", "input", "keyevent", "224")
+        return True
+    if acao == "dormir":
+        adb("shell", "input", "keyevent", "223")
+        return True
+    if acao in ("netflix", "youtube"):
+        pkg = "com.netflix.ninja/.MainActivity" if acao == "netflix" else "com.google.android.youtube.tv/com.google.android.apps.youtube.tv.activity.ShellActivity"
+        ok, _ = adb("shell", "am", "start", "-n", pkg)
+        return ok
+    tecla = TECLAS.get(acao)
+    if not tecla:
         return False
-    r = subprocess.run([str(ADB)] + args, capture_output=True, text=True, timeout=25)
-    return r.returncode == 0
+    ok, _ = adb("shell", "input", "keyevent", str(tecla))
+    return ok
+
 
 CENAS = {
     "jantar": [("luz_do_espelho", "on", None), ("luz_do_espelho", "bright", 15),
