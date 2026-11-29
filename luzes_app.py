@@ -192,6 +192,10 @@ def regras(texto):
         return [{"dispositivo": k, "acao": "off", "valor": None} for k in alvos]
     if "liga" in baixo or "acende" in baixo:
         return [{"dispositivo": k, "acao": "on", "valor": None} for k in alvos]
+    m = re.search(r"(\d{1,3})\s*%?", baixo)
+    if m and ("brilho" in baixo or "%" in baixo or "percent" in baixo):
+        v = max(1, min(100, int(m.group(1))))
+        return [{"dispositivo": k, "acao": "bright", "valor": v} for k in alvos]
     if "quente" in baixo:
         return [{"dispositivo": k, "acao": "temp", "valor": 0} for k in alvos]
     if "frio" in baixo or "fria" in baixo:
@@ -302,6 +306,11 @@ class Handler(BaseHTTPRequestHandler):
             if cena:
                 aplicar_cena(cena)
                 self._envia(200, json.dumps({"resposta": "cena " + cena, "acoes": {"cena": cena}}))
+                return
+            rapidas = regras(texto)
+            if rapidas:
+                feito = [aplicar(a["dispositivo"], a["acao"], a.get("valor")) for a in rapidas]
+                self._envia(200, json.dumps({"resposta": "; ".join(str(x) for x in feito), "acoes": rapidas}))
                 return
             try:
                 plano = pensar(texto)
