@@ -53,3 +53,17 @@ input[id^="br-"]{background:#252832;border-radius:12px;height:34px}
 .cores{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
 .cores button{width:100%;height:40px;border-radius:50%}
 .chev{border:0;background:#2b2e38;color:#cfd3dd;width:46px;height:46px;border-radius:15px;font-size:17px;line-height:1}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px}
+.tile{border-radius:24px;padding:14px;background:#1c1d21;display:flex;flex-direction:column;gap:8px;min-height:112px;transition:background .18s,transform .12s}
+.tile.on{background:#26262b}
+.tile:active{transform:scale(.985)}
+.tile .big{font-size:26px;line-height:1}
+.tile .tnm{font-size:13.5px;font-weight:500;color:#e9ebf2;margin-top:2px}
+.tile .tst{font-size:11.5px;color:#8d94a6}
+.tile .espaco{flex:1}
+.tile .barra{height:6px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden}
+.tile .barra i{display:block;height:100%;border-radius:6px;background:#fff;opacity:.9}
+.tile.exp{grid-column:span 2;background:#26262b}
+.tile.exp .corpo{margin-top:6px}
+.mb{display:none}.mb.ab{display:grid}
+.tile .top{display:flex;align-items:center;gap:10px;width:100%}.tile .top .nm{flex:1}
