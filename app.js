@@ -15,6 +15,53 @@ function txtEstado(k,d){
   return '<span class="dot"></span>'+(d.modo==="cor"?"ligada · cor":"ligada · branco");
 }
 
+function linha(txt,val){
+ var d=el("div","ln"); var a=el("span"); a.textContent=txt;
+ var b=el("span"); b.textContent=val||"";
+ d.appendChild(a); d.appendChild(b); return d;
+}
+
+function toast(msg,tipo){
+ var w=document.getElementById("toasts");
+ if(!w){w=el("div");w.id="toasts";document.body.appendChild(w)}
+ var t=el("div","toast "+(tipo||"ok"));
+ var d=el("span","dot"); t.appendChild(d);
+ t.appendChild(document.createTextNode(msg));
+ w.appendChild(t);
+ setTimeout(function(){t.remove()},2400);
+}
+function checa(k,campo,esperado,tent){
+ tent=tent||0;
+ fetch("/api/status").then(function(r){return r.json()}).then(function(d){
+   if(!d||!d[k]) throw new Error("sem estado");
+   estado=d; desenhar();
+   var v=d[k][campo], ok=false;
+   if(campo==="brilho"||campo==="temp"){ok=Math.abs((+v)-(+esperado))<=6}
+   else if(campo==="on"){ok=(!!v)===esperado}
+   else if(campo==="rgb"){
+     if(typeof v==="string"&&typeof esperado==="string"&&v.length===7&&esperado.length===7){
+       ok=true;
+       for(var i=1;i<7;i+=2){
+         if(Math.abs(parseInt(v.substr(i,2),16)-parseInt(esperado.substr(i,2),16))>18){ok=false;break}
+       }
+     }
+   }
+   if(ok){pend[k]=false;desenhar();toast((NOMES[k]||k)+": confirmado","ok");return}
+   if(tent<3){setTimeout(function(){checa(k,campo,esperado,tent+1)},500);return}
+   pend[k]=false;desenhar();toast((NOMES[k]||k)+": enviado, sem confirmação","erro");
+ }).catch(function(){
+   if(tent<3){setTimeout(function(){checa(k,campo,esperado,tent+1)},600);return}
+   pend[k]=false;desenhar();toast((NOMES[k]||k)+": sem resposta","erro");
+ });
+}
+function executar(k,acao,valor,campo,esperado){
+ pend[k]=true; desenhar();
+ post("/api/acao",{dispositivo:k,acao:acao,valor:valor}).then(function(r){
+   if(r&&r.erro){pend[k]=false;desenhar();toast((NOMES[k]||k)+": falhou","erro");return}
+   checa(k,campo,esperado);
+ });
+}
+
 function card(k,d){
  var c=el("div","tile"+(d.on?" on":"")+(aberto===k?" exp":"")+(pend[k]?" pend":""));
  var big=el("div","big"); big.textContent=d.on?"💡":"○";
@@ -49,10 +96,9 @@ function card(k,d){
    corpo.appendChild(t1);
    corpo.appendChild(linha("Cor",""));
    var cores=el("div","cores");
-   PRESETS.forEach(function(par){
-     var hex=par[0];
+   CORES.forEach(function(hex){
      var b2=el("button", d.rgb===hex.toLowerCase()?"sel":"");
-     b2.style.background=hex; b2.title=par[1];
+     b2.style.background=hex;
      b2.onclick=function(e){e.stopPropagation();d.rgb=hex.toLowerCase();d.on=true;aberto=k;desenhar();executar(k,"rgb",hex,"rgb",hex)};
      cores.appendChild(b2);
    });
