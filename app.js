@@ -38,7 +38,10 @@ function card(k,d){
    corpo.appendChild(linha("Brilho",(d.brilho||80)+"%"));
    var br=document.createElement("input"); br.type="range"; br.min=1; br.max=100;
    br.value=d.brilho||80;
-   br.oninput=function(){corpo.querySelector(".ln span:last-child").textContent=br.value+"%"};
+   var corLuz=(d.rgb&&d.rgb.length===7)?d.rgb:"#f0b429";
+   function pinta(){br.style.background="linear-gradient(90deg,"+corLuz+" 0%,"+corLuz+" "+br.value+"%,#2a2d38 "+br.value+"%,#2a2d38 100%)"}
+   pinta();
+   br.oninput=function(){corpo.querySelector(".ln span:last-child").textContent=br.value+"%";pinta()};
    br.onchange=function(){d.brilho=+br.value;d.on=true;executar(k,"bright",+br.value,"brilho",+br.value)};
    corpo.appendChild(br);
 
