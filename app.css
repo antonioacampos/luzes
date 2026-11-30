@@ -67,3 +67,7 @@ input[id^="br-"]{background:#252832;border-radius:12px;height:34px}
 .tile.exp .corpo{margin-top:6px}
 .mb{display:none}.mb.ab{display:grid}
 .tile .top{display:flex;align-items:center;gap:10px;width:100%}.tile .top .nm{flex:1}
+.tile{position:relative}
+.tile>.sw{position:absolute;top:13px;right:13px;width:44px;height:26px}
+.tile>.sw::after{width:20px;height:20px;top:3px;left:3px}
+.tile>.sw.on::after{left:21px}

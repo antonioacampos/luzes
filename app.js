@@ -64,6 +64,9 @@ function executar(k,acao,valor,campo,esperado){
 
 function card(k,d){
  var c=el("div","tile"+(d.on?" on":"")+(aberto===k?" exp":"")+(pend[k]?" pend":""));
+ var sw=el("button","sw"+(d.on?" on":""));
+ sw.onclick=function(e){e.stopPropagation();d.on=!d.on;d.rgb=d.on?d.rgb:null;executar(k,d.on?"on":"off",null,"on",d.on)};
+ c.appendChild(sw);
  var big=el("div","big"); big.textContent=d.on?"💡":"○";
  if(d.on&&d.rgb&&d.rgb.length===7){c.style.background="color-mix(in srgb, "+d.rgb+" 22%, #1c1d21)"}
  var nm=el("div","tnm"); nm.textContent=NOMES[k]||k;
